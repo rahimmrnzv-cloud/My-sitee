@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Тапай Пепе</title>
+<style>
+:root{
+  --bg:#000; --fg:#fff; --dim:#8a8a8a;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+html,body{height:100%; margin:0}
+body{
+  background:var(--bg); color:var(--fg); overflow:hidden;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  touch-action:manipulation; user-select:none; -webkit-user-select:none;
+}
+#hud{position:fixed; inset:0 0 auto 0; padding:calc(env(safe-area-inset-top,0px) + 24px) 20px 0; text-align:center; pointer-events:none}
+#count{font-size:clamp(64px,22vw,140px); font-weight:700; line-height:1; letter-spacing:-.04em; font-variant-numeric:tabular-nums}
+#tier{margin-top:8px; font-size:18px}
+#next{margin-top:4px; font-size:14px; color:var(--dim)}
+#bar{width:min(260px,70vw); height:3px; background:#2a2a2a; margin:14px auto 0; border-radius:2px; overflow:hidden}
+#bar i{display:block; height:100%; width:0; background:var(--fg); transition:width .2s}
+#hint{position:fixed; left:0; right:0; top:50%; transform:translateY(-50%); text-align:center; color:var(--dim); font-size:20px; pointer-events:none; transition:opacity .4s}
+#toast{position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 70px); transform:translateX(-50%) translateY(20px); background:var(--fg); color:var(--bg); padding:10px 18px; border-radius:999px; font-size:16px; opacity:0; transition:.3s; pointer-events:none; white-space:nowrap}
+#toast.on{opacity:1; transform:translateX(-50%)}
+#reset{position:fixed; right:12px; bottom:calc(env(safe-area-inset-bottom,0px) + 12px); font:inherit; font-size:13px; color:var(--dim); background:none; border:0; padding:10px; cursor:pointer}
+#reset:focus-visible{outline:2px solid var(--fg)}
+.frog{position:fixed; width:96px; height:96px; margin:-48px 0 0 -48px; pointer-events:none; animation:pop .85s ease-out forwards}
+.frog svg{width:100%; height:100%; display:block; overflow:visible}
+.frog.rainbow svg{animation:hue 1s linear infinite; filter:drop-shadow(0 0 10px #fff)}
+@keyframes pop{
+  0%{transform:scale(0) rotate(var(--r)); opacity:1}
+  25%{transform:scale(1.2) rotate(var(--r))}
+  45%{transform:scale(1) rotate(var(--r)); opacity:1}
+  100%{transform:translateY(-36px) scale(.9) rotate(var(--r)); opacity:0}
+}
+@keyframes hue{to{filter:hue-rotate(360deg) drop-shadow(0 0 10px #fff)}}
+@media (prefers-reduced-motion:reduce){.frog{animation-duration:.5s}.frog.rainbow svg{animation:none}}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="count">0</div>
+  <div id="tier"></div>
+  <div id="next"></div>
+  <div id="bar"><i></i></div>
+</div>
+<div id="hint">Тапай по экрану</div>
+<div id="toast"></div>
+<button id="reset" type="button">Сбросить</button>
+
+<script>
+// Пороги: сколько тапов нужно для новой Пепе. Меняйте под себя.
+const TIERS = [
+  {at:0,   name:"Обычная Пепе"},
+  {at:25,  name:"Пепе в очках"},
+  {at:100, name:"Пепе в короне"},
+  {at:250, name:"Золотая Пепе"},
+  {at:500, name:"Радужная Пепе"}
+];
+
+// Рисуем лягушку в SVG; чем выше уровень, тем круче
+function frogSVG(t){
+  const body = t >= 3 ? "#f5c542" : "#4caf50";
+  const dark = t >= 3 ? "#a07a10" : "#2e7d32";
+  const glasses = t >= 1 ? `<g fill="#000"><rect x="18" y="29" width="28" height="18" rx="5"/><rect x="54" y="29" width="28" height="18" rx="5"/><rect x="44" y="35" width="12" height="4"/></g><g fill="#fff" opacity=".5"><rect x="22" y="32" width="8" height="4" rx="2"/><rect x="58" y="32" width="8" height="4" rx="2"/></g>` : "";
+  const eyes = t >= 1 ? "" : `<circle cx="32" cy="38" r="9" fill="#fff"/><circle cx="68" cy="38" r="9" fill="#fff"/><circle cx="34" cy="39" r="4" fill="#000"/><circle cx="66" cy="39" r="4" fill="#000"/>`;
+  const crown = t >= 2 ? `<polygon points="32,24 35,6 44,16 50,2 56,16 65,6 68,24" fill="#ffd54a" stroke="#b8860b" stroke-width="2" stroke-linejoin="round"/>` : "";
+  const sparkle = t >= 4 ? `<g fill="#fff"><path d="M8 20l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" transform="translate(4 0)"/><path d="M88 60l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g>` : "";
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">
+    ${sparkle}
+    <ellipse cx="50" cy="64" rx="36" ry="27" fill="${body}"/>
+    <circle cx="32" cy="38" r="14" fill="${body}"/><circle cx="68" cy="38" r="14" fill="${body}"/>
+    ${eyes}${glasses}${crown}
+    <path d="M28 68 Q50 86 72 68" fill="none" stroke="${dark}" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="22" cy="86" rx="12" ry="6" fill="${body}"/><ellipse cx="78" cy="86" rx="12" ry="6" fill="${body}"/>
+  </svg>`;
+}
+
+const $ = id => document.getElementById(id);
+let count = 0;
+try { count = parseInt(localStorage.getItem("pepe-count") || "0", 10) || 0; } catch (e) {}
+
+const tierIndex = n => TIERS.reduce((acc, t, i) => n >= t.at ? i : acc, 0);
+
+function updateHUD(){
+  const i = tierIndex(count), next = TIERS[i + 1];
+  $("count").textContent = count;
+  $("tier").textContent = TIERS[i].name;
+  if (next){
+    $("next").textContent = `Следующая Пепе через ${next.at - count}`;
+    $("bar").firstElementChild.style.width = ((count - TIERS[i].at) / (next.at - TIERS[i].at) * 100) + "%";
+  } else {
+    $("next").textContent = "Максимальный уровень";
+    $("bar").firstElementChild.style.width = "100%";
+  }
+}
+
+let toastTimer;
+function toast(text){
+  const el = $("toast");
+  el.textContent = text; el.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("on"), 1800);
+}
+
+function spawn(x, y){
+  const tier = tierIndex(count);
+  const el = document.createElement("div");
+  el.className = "frog" + (tier >= 4 ? " rainbow" : "");
+  el.style.left = x + "px"; el.style.top = y + "px";
+  el.style.setProperty("--r", (Math.random() * 40 - 20) + "deg");
+  el.innerHTML = frogSVG(tier);
+  el.addEventListener("animationend", e => { if (e.animationName === "pop") el.remove(); });
+  document.body.appendChild(el);
+}
+
+document.addEventListener("pointerdown", e => {
+  if (e.target.id === "reset") return;
+  const before = tierIndex(count);
+  count++;
+  try { localStorage.setItem("pepe-count", count); } catch (err) {}
+  $("hint").style.opacity = 0;
+  spawn(e.clientX, e.clientY);
+  updateHUD();
+  const after = tierIndex(count);
+  if (after > before) toast("Новая Пепе: " + TIERS[after].name);
+});
+
+$("reset").addEventListener("click", () => {
+  count = 0;
+  try { localStorage.removeItem("pepe-count"); } catch (e) {}
+  $("hint").style.opacity = 1;
+  updateHUD();
+});
+
+if (count > 0) $("hint").style.opacity = 0;
+updateHUD();
+</script>
+</body>
+</html>
